@@ -655,8 +655,13 @@ function buildTimeline(){
     const notes=c.NotesUnderCursor(), gn=c.GNotesUnderCursor();
     const ce=c.cursorElement;
     steps.push({ts, m:c.Iterator.CurrentMeasureIndex, g:gn, x:ce?ce.offsetLeft:0, y:ce?ce.offsetTop:0, h:ce?ce.offsetHeight:0});
+    { /* acciaccature: suonate brevissime subito prima della nota principale, non insieme */
+      const gr=notes.filter(n=>n.IsGraceNote&&!n.isRest()&&n.Pitch), GL=1/40;
+      gr.forEach((n,i)=>{ const pos=Math.max(0,ts-(gr.length-i)*GL);
+        const ev={pos, len:GL, written:n.Pitch.getHalfTone()+12, rel:0, grace:true}; events.push(ev); evByNote.set(n,ev); });
+    }
     for(const n of notes){
-      if(n.isRest()||!n.Pitch) continue;
+      if(n.isRest()||!n.Pitch||n.IsGraceNote) continue;
       const len=n.Length.RealValue;
       const tie=n.NoteTie;
       if(tie && tie.StartNote!==n && evByNote.has(tie.StartNote)){
