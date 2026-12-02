@@ -244,6 +244,7 @@ body.editing #score{cursor:crosshair}
         <span class="cap">Mixer</span>
         <label class="mx"><span>Master</span><input id="masterVol" type="range" min="0" max="100" value="100"><output id="masterVolV">100</output></label>
         <label class="mx"><span>Melodia</span><input id="vol" type="range" min="0" max="100" value="100"><output id="volV">100</output></label>
+        <label class="mx" id="mxPart" hidden><span>Contrabbasso</span><input id="partVol" type="range" min="0" max="100" value="100"><output id="partVolV">100</output></label>
         <label class="mx" id="mxAcc"><span>Accordi</span><input id="accVol" type="range" min="0" max="100" value="100"><output id="accVolV">100</output></label>
         <label class="mx"><span>Metronomo</span><input id="metroVol" type="range" min="0" max="100" value="100"><output id="metroVolV">100</output></label>
       </div>
@@ -393,7 +394,7 @@ const mod = (a,n) => ((a % n) + n) % n;
 /* ---------- Stato ---------- */
 const S = {
   srcDoc:null, srcT:{d:0,c:0}, fileInstr:null,
-  srcId:'c', dstId:'c', octave:0, semi:0, melSound:'piano', accSound:'piano', accRhythm:'hold', accBass:false, accVol:1, masterVol:1, chords:[], cevents:[], cePtr:0, view:'due', perLine:4, zoom:1.3, effZoom:1.3,
+  srcId:'c', dstId:'c', octave:0, semi:0, melSound:'piano', accSound:'piano', accRhythm:'hold', accBass:false, accVol:1, partVol:1, nParts:1, masterVol:1, chords:[], cevents:[], cePtr:0, view:'due', perLine:4, zoom:1.3, effZoom:1.3,
   geo:[], rows:[], rowOf:[], rowFirstM:[], winRow:0, loop:null, loopMode:0, loopA:null, countIn:false, swing:false, swingR:2, countUntil:0, loopEls:[],
   bpm:100, origBpm:100,
   steps:[], events:[], clicks:[], measureFirst:[], measureNums:[], endPos:0,
@@ -603,7 +604,7 @@ async function rebuild(){
   const box=$('score'); box.innerHTML='';
   try{
     osmd=new opensheetmusicdisplay.OpenSheetMusicDisplay(box,{
-      autoResize:false, backend:'svg', drawTitle:false, drawSubtitle:false, drawComposer:false, drawPartNames:false,
+      autoResize:false, backend:'svg', drawTitle:false, drawSubtitle:false, drawComposer:false, drawPartNames:doc.querySelectorAll('part').length>1,
       drawingParameters:'default', autoBeam:true, renderSingleHorizontalStaffline:S.view==='riga', newSystemFromXML:S.view!=='riga',
       cursorsOptions:[{type:0,color:'#e4571a',alpha:.2,follow:false}]
     });
@@ -650,6 +651,9 @@ function describeTransposition(Ts,Td,dd,dc,info){
 function buildTimeline(){
   const c=osmd.cursor; c.reset();
   const steps=[], events=[], evByNote=new Map(); let guard=0;
+  const insts=(osmd.Sheet&&osmd.Sheet.Instruments)||[];
+  const partOf=n=>{ try{ const i=insts.indexOf(n.ParentStaffEntry.ParentStaff.ParentInstrument); return i>0?i:0; }catch(e){ return 0; } };
+  S.nParts=Math.max(1,insts.length);
   while(!c.Iterator.EndReached && guard++<100000){
     const ts=c.Iterator.currentTimeStamp.RealValue;
     const notes=c.NotesUnderCursor(), gn=c.GNotesUnderCursor();
@@ -658,7 +662,7 @@ function buildTimeline(){
     { /* acciaccature: suonate brevissime subito prima della nota principale, non insieme */
       const gr=notes.filter(n=>n.IsGraceNote&&!n.isRest()&&n.Pitch), GL=1/40;
       gr.forEach((n,i)=>{ const pos=Math.max(0,ts-(gr.length-i)*GL);
-        const ev={pos, len:GL, written:n.Pitch.getHalfTone()+12, rel:0, grace:true}; events.push(ev); evByNote.set(n,ev); });
+        const ev={pos, len:GL, written:n.Pitch.getHalfTone()+12, rel:0, grace:true, part:partOf(n)}; events.push(ev); evByNote.set(n,ev); });
     }
     for(const n of notes){
       if(n.isRest()||!n.Pitch||n.IsGraceNote) continue;
@@ -667,7 +671,7 @@ function buildTimeline(){
       if(tie && tie.StartNote!==n && evByNote.has(tie.StartNote)){
         const ev=evByNote.get(tie.StartNote); ev.len+=len; evByNote.set(n,ev); continue;
       }
-      const ev={pos:ts, len, written:n.Pitch.getHalfTone()+12};
+      const ev={pos:ts, len, written:n.Pitch.getHalfTone()+12, part:partOf(n)};
       { let rel=null, amp=1; const ve=n.ParentVoiceEntry;
         for(const a of (ve&&ve.Articulations)||[]){
           const k=a.articulationEnum;
@@ -884,8 +888,9 @@ function ensureCtx(){
 function transposeSounding(){ return getT(S.dstId).c; }
 function startVoice(ev, when){
   const midi=ev.written+transposeSounding();
-  const amp=.304*S.vol*(S.artic?(ev.amp||1):1);
-  const nv=(S.melSound!=='synth'&&soundReady(S.melSound))?sampleNote(S.melSound,midi,when,amp):synthNote(midi,when,amp);
+  const sec=ev.part>0, snd=sec?'bass':S.melSound;
+  const amp=.304*(sec?S.partVol:S.vol)*(S.artic?(ev.amp||1):1);
+  const nv=(snd!=='synth'&&soundReady(snd))?sampleNote(snd,midi,when,amp):synthNote(midi,when,amp);
   if(!nv) return;
   const v={ev, ...nv, end:ev.pos+ev.len*0.94, released:false, stopAt:Infinity};
   S.voices.push(v);
@@ -902,6 +907,7 @@ function releaseVoice(v, when){
 const SOUND_CAT={
   sax:   {n:'Sax tenore (GM)', dir:'sounds/sax/',    lo:36, hi:84, step:3, gain:16, attack:.025, tau:.06, loop:[.9,2.9], uses:['mel']},
   piano: {n:'Pianoforte', dir:'sounds/piano/',  lo:33, hi:96, step:3, gain:25, attack:.004, tau:.12, uses:['mel','acc']},
+  bass:  {n:'Contrabbasso', dir:'sounds/bass/', lo:24, hi:63, step:3, gain:22, attack:.006, tau:.10, uses:['part']},
   rhodes:{n:'Rhodes',     dir:'sounds/rhodes/', lo:33, hi:84, step:3, gain:26, attack:.004, tau:.14, uses:['acc']}
 };
 const SND={};   /* id -> {state:'loading'|'ready'|'error', buf:Map(midi->AudioBuffer), p:Promise} */
@@ -946,7 +952,7 @@ function synthNote(midi, when, amp){
 }
 function soundPrefs(){ try{ const d=JSON.parse(localStorage.getItem('lettore.snd')||'{}'); return d&&typeof d==='object'?d:{}; }catch(_){ return {}; } }
 function saveSoundPrefs(){ try{ localStorage.setItem('lettore.snd',JSON.stringify({mel:S.melSound,acc:S.accSound,rh:S.accRhythm,bass:S.accBass})); }catch(_){} }
-function neededSounds(){ const a=[]; if(SOUND_CAT[S.melSound]) a.push(S.melSound); if(S.chords&&S.chords.length&&SOUND_CAT[S.accSound]) a.push(S.accSound); return [...new Set(a)]; }
+function neededSounds(){ const a=[]; if(SOUND_CAT[S.melSound]) a.push(S.melSound); if(S.nParts>1) a.push('bass'); if(S.chords&&S.chords.length&&SOUND_CAT[S.accSound]) a.push(S.accSound); return [...new Set(a)]; }
 async function prepareSounds(){
   const need=neededSounds().filter(id=>!soundReady(id)&&!(SND[id]&&SND[id].state==='error'));
   if(!need.length) return;
@@ -1055,6 +1061,8 @@ function startChordEvent(e, when){
 function syncSoundUi(){
   $('melSound').value=S.melSound; $('accSound').value=S.accSound; $('accRhythm').value=S.accRhythm;
   $('accBass').setAttribute('aria-pressed',String(!!S.accBass));
+  $('mxPart').hidden=!(S.nParts>1);
+  if(S.nParts>1&&S.srcDoc){ const pn=S.srcDoc.querySelectorAll('score-part part-name')[1]; if(pn) $('mxPart').querySelector('span').textContent=pn.textContent.trim().slice(0,14); }
   const has=!!(S.chords&&S.chords.length); $('accOpts').hidden=!has;
   const on=has&&S.accSound!=='off'; ['accRhythm','accVol','accBass'].forEach(id=>{ $(id).disabled=!on; }); $('mxAcc').classList.toggle('off',!on);
 }
@@ -1081,9 +1089,11 @@ function printHeader(){
 }
 async function renderPrint(zoom){
   const work=$('printWork'); work.innerHTML='';
-  const o=new opensheetmusicdisplay.OpenSheetMusicDisplay(work,{autoResize:false,backend:'svg',drawTitle:false,drawSubtitle:false,drawComposer:false,drawPartNames:false,
-    drawingParameters:'default',autoBeam:true,pageFormat:'A4_P',pageBackgroundColor:'#FFFFFF',newSystemFromXML:false});
-  const xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(S.printDoc).replace(/^<\?xml[^>]*\?>\s*/,'');
+  const multi=!!(S.printDoc&&S.printDoc.querySelectorAll('part').length>1);
+  const o=new opensheetmusicdisplay.OpenSheetMusicDisplay(work,{autoResize:false,backend:'svg',drawTitle:false,drawSubtitle:false,drawComposer:false,drawPartNames:multi,
+    drawingParameters:'default',autoBeam:true,pageFormat:'A4_P',pageBackgroundColor:'#FFFFFF',newSystemFromXML:multi});
+  let pd=S.printDoc; if(multi){ pd=pd.cloneNode(true); applyLineBreaks(pd,4); }
+  const xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(pd).replace(/^<\?xml[^>]*\?>\s*/,'');
   await o.load(xml);
   o.EngravingRules.PageTopMargin=4; o.EngravingRules.PageBottomMargin=3;
   o.zoom=zoom; o.render();
@@ -1318,7 +1328,7 @@ function bind(){
   $('metro').addEventListener('click',()=>{ S.metro=!S.metro; $('metro').setAttribute('aria-pressed',String(S.metro)); });
   $('subdiv').addEventListener('change',e=>{ S.subdiv=parseInt(e.target.value); onClickOptsChanged(); });
   /* mixer: quattro canali da 0 a 100, memorizzati nel browser */
-  const MIX={masterVol:'masterVol',vol:'vol',accVol:'accVol',metroVol:'metroVol'};
+  const MIX={masterVol:'masterVol',vol:'vol',partVol:'partVol',accVol:'accVol',metroVol:'metroVol'};
   let mixSaved={}; try{ mixSaved=JSON.parse(localStorage.getItem('lettore.mix')||'{}')||{}; }catch(_){}
   for(const id in MIX){
     const el=$(id), out=$(id+'V'); const v0=Number.isFinite(mixSaved[id])?Math.max(0,Math.min(100,mixSaved[id])):100;

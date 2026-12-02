@@ -9,6 +9,14 @@
    "file": "chicken.xml",
    "tempo": 212,
    "meter": "2/2"
+  },
+  {
+   "n": 2,
+   "title": "Hide and Seek",
+   "label": "Hide and Seek — Joshua Redman · sax e contrabbasso · ♩=100 · 4/4",
+   "file": "hideandseek.xml",
+   "tempo": 100,
+   "meter": "4/4"
   }
  ]
 }
