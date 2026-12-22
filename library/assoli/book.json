@@ -34,6 +34,14 @@
    "tempo": 160,
    "meter": "4/4",
    "swing": true
+  },
+  {
+   "n": 5,
+   "title": "Pick Up The Pieces",
+   "label": "Pick Up The Pieces — Average White Band · tenore + assolo di Jamie Anderson · ♩=109 · 4/4",
+   "file": "pickupthepieces.xml",
+   "tempo": 109,
+   "meter": "4/4"
   }
  ]
 }
