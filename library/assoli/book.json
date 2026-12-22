@@ -25,6 +25,15 @@
    "file": "taxidriver.xml",
    "tempo": 59,
    "meter": "4/4"
+  },
+  {
+   "n": 4,
+   "title": "Alone Together",
+   "label": "Alone Together — assolo di Scott Hamilton · swing · 4/4",
+   "file": "alonetogether.xml",
+   "tempo": 160,
+   "meter": "4/4",
+   "swing": true
   }
  ]
 }
