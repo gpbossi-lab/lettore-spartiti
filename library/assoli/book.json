@@ -42,6 +42,14 @@
    "file": "pickupthepieces.xml",
    "tempo": 109,
    "meter": "4/4"
+  },
+  {
+   "n": 6,
+   "title": "Saint James Infirmary",
+   "label": "Saint James Infirmary — tema con accordi · ♩=70 · 4/4",
+   "file": "stjames.xml",
+   "tempo": 70,
+   "meter": "4/4"
   }
  ]
 }
