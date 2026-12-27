@@ -1974,7 +1974,7 @@ function fillPieces(){
    L'app chiede un permesso di sola lettura, legge solo la cartella con il nome indicato e tiene
    i brani in questo browser (IndexedDB): l'accesso serve solo per collegare e per aggiornare.
    clientId è l'identificativo pubblico dell'app su Google Cloud; vuoto = funzione nascosta. */
-const DRIVE={clientId:'', folder:'I miei brani', scope:'https://www.googleapis.com/auth/drive.readonly', api:'https://www.googleapis.com/drive/v3/files', pieces:[], busy:false, client:null, wait:null};
+const DRIVE={clientId:'1013849637608-939or6h193mc49lfdca3bjt7itsplurj.apps.googleusercontent.com', folder:'I miei brani', scope:'https://www.googleapis.com/auth/drive.readonly', api:'https://www.googleapis.com/drive/v3/files', pieces:[], busy:false, client:null, wait:null};
 function idb(mode,fn){
   return new Promise((ok,ko)=>{
     const q=indexedDB.open('lettore',1);
