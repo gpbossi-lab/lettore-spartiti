@@ -1970,11 +1970,11 @@ function fillPieces(){
   LIB.book.pieces.forEach((p,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=(edHasWork(i)?'✎ ':'')+(p.label||p.title); sel.appendChild(o); });
   sel.value=LIB.idx; $('pPrev').disabled=LIB.idx<=0; $('pNext').disabled=LIB.idx>=LIB.book.pieces.length-1;
 }
-/* ---------- «I miei brani»: cartella privata su Google Drive ----------
+/* ---------- «Brani sfusi»: cartella privata su Google Drive ----------
    L'app chiede un permesso di sola lettura, legge solo la cartella con il nome indicato e tiene
    i brani in questo browser (IndexedDB): l'accesso serve solo per collegare e per aggiornare.
    clientId è l'identificativo pubblico dell'app su Google Cloud; vuoto = funzione nascosta. */
-const DRIVE={clientId:'1013849637608-939or6h193mc49lfdca3bjt7itsplurj.apps.googleusercontent.com', folder:'I miei brani', scope:'https://www.googleapis.com/auth/drive.readonly', api:'https://www.googleapis.com/drive/v3/files', pieces:[], busy:false, client:null, wait:null};
+const DRIVE={clientId:'1013849637608-939or6h193mc49lfdca3bjt7itsplurj.apps.googleusercontent.com', folder:'Brani sfusi', scope:'https://www.googleapis.com/auth/drive.readonly', api:'https://www.googleapis.com/drive/v3/files', pieces:[], busy:false, client:null, wait:null};
 function idb(mode,fn){
   return new Promise((ok,ko)=>{
     const q=indexedDB.open('lettore',1);
@@ -1986,7 +1986,7 @@ function idb(mode,fn){
 function driveApply(list){
   DRIVE.pieces=(list||[]).slice().sort((a,b)=>a.title.localeCompare(b.title,'it'));
   LIB.books=LIB.books.filter(b=>b.id!=='drive');
-  if(DRIVE.pieces.length) LIB.books.unshift({id:'drive',title:'I miei brani',pieces:DRIVE.pieces.map(p=>({title:p.title,label:p.label,swing:p.swing,pos:p.id,text:p.text}))});
+  if(DRIVE.pieces.length) LIB.books.unshift({id:'drive',title:DRIVE.folder,pieces:DRIVE.pieces.map(p=>({title:p.title,label:p.label,swing:p.swing,pos:p.id,text:p.text}))});
   $('driveBtn').textContent=DRIVE.pieces.length?'↻ Aggiorna da Drive':'Collega Drive';
   $('driveBtn').title=DRIVE.pieces.length?'Rilegge la cartella «'+DRIVE.folder+'» del tuo Google Drive':'Mostra i brani della cartella «'+DRIVE.folder+'» del tuo Google Drive, solo a te';
 }
@@ -2036,6 +2036,10 @@ async function driveSync(){
     }
     const first=!DRIVE.pieces.length, cur=LIB.book&&!S.fromFile&&LIB.book.id==='drive'?LIB.book.pieces[LIB.idx]:null;
     let kept=true; try{ await idb('readwrite',o=>o.put(res,'drive')); }catch(e){ kept=false; }
+    /* versioni di lavoro nate quando questi brani erano sul sito: seguono il brano su Drive */
+    ['The Chicken','Hide and Seek','Taxi Driver','Alone Together','Pick Up The Pieces','Saint James Infirmary'].forEach((t,i)=>{
+      const p=res.find(x=>x.name===t+'.musicxml'), k='lettore.rev.assoli.'+i; if(!p) return;
+      try{ const w=localStorage.getItem(k), n='lettore.rev.drive.'+p.id; if(w&&!localStorage.getItem(n)){ localStorage.setItem(n,w); localStorage.removeItem(k); } }catch(e){} });
     driveApply(res); fillBooks();
     if(first&&res.length) await openBook('drive',0);
     else if(LIB.book&&LIB.book.id==='drive'){
