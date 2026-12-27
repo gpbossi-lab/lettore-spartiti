@@ -168,6 +168,23 @@ body.editing #score{cursor:crosshair}
   #scoreWrap{margin:10px 12px;flex:none;height:300px}
   select{max-width:100%}
 }
+/* pieno schermo: resta solo lo spartito, con riproduci/pausa ed esci flottanti */
+#fsCtl{display:none}
+body.full{overflow:hidden}
+body.full header.top,body.full #side,body.full #splitter,body.full #dock{display:none}
+body.full #scoreWrap{position:fixed;inset:0;z-index:50;margin:0;border:0;border-radius:0;height:auto!important;display:flex;align-items:center}
+body.full #score{width:100%;max-height:100%}
+body.full #scoreWrap.riga #score{height:auto}
+body.full #scoreWrap.due{align-items:flex-start}
+body.full #scoreWrap.intero #score{padding-bottom:110px}
+body.full #fsCtl{display:block}
+#fsCtl button{position:absolute;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.3);transition:opacity .25s}
+#fsPlay{right:calc(20px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
+#fsPlay.ibtn.play{width:60px;height:60px}
+#fsExit{right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));opacity:.55}
+body.full.playing #fsPlay{opacity:.45}
+body.full.playing #fsExit{opacity:.2}
+#fsCtl button:hover,#fsCtl button:focus-visible{opacity:1!important}
 @media (prefers-reduced-motion: reduce){ *{scroll-behavior:auto !important} }
 </style>
 </head>
@@ -330,6 +347,10 @@ body.editing #score{cursor:crosshair}
     <div id="score" aria-label="Spartito"></div>
     <div id="dropHint">Trascina qui un file MusicXML</div>
     <div id="status" role="status"></div>
+    <div id="fsCtl">
+      <button class="ibtn play" id="fsPlay" type="button" aria-label="Riproduci"><svg id="fsIcoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="fsIcoPause" viewBox="0 0 24 24" style="display:none"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <button class="ibtn" id="fsExit" type="button" aria-label="Esci dal pieno schermo" title="Esci dal pieno schermo (Esc)"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+    </div>
   </main>
 
   <div id="dock" aria-label="Riproduzione">
@@ -343,7 +364,7 @@ body.editing #score{cursor:crosshair}
         <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="Posizione nel brano">
         <span id="barLabel" class="mono">Battuta 0</span>
       </div>
-    <div class="zoomb"><button class="btn" id="zOut" type="button" title="Spartito più piccolo" aria-label="Riduci zoom">A−</button><button class="btn" id="zIn" type="button" title="Spartito più grande" aria-label="Aumenta zoom">A+</button></div>
+    <div class="zoomb"><button class="btn" id="zOut" type="button" title="Spartito più piccolo" aria-label="Riduci zoom">A−</button><button class="btn" id="zIn" type="button" title="Spartito più grande" aria-label="Aumenta zoom">A+</button><button class="btn" id="fullBtn" type="button" title="Solo lo spartito, a pieno schermo (tasto F; Esc per uscire)">⛶ Pieno schermo</button></div>
   </div>
   </div>
   </div>
@@ -753,12 +774,21 @@ function mrect(m){
 const PADV=58;
 function layoutView(){
   const box=$('score'), wrap=$('scoreWrap');
-  wrap.classList.toggle('due',S.view==='due');
+  ['due','riga','intero'].forEach(v=>wrap.classList.toggle(v,S.view===v));
+  const full=document.body.classList.contains('full');
   const ys=[]; S.steps.forEach(s=>{ if(!ys.some(y=>Math.abs(y-s.y)<3)) ys.push(s.y); }); ys.sort((a,b)=>a-b);
   S.rows=ys; S.rowOf=S.steps.map(s=>ys.findIndex(y=>Math.abs(y-s.y)<3));
   S.rowFirstM=ys.map(()=>1e9); S.steps.forEach((s,i)=>{ const r=S.rowOf[i]; if(s.m<S.rowFirstM[r]) S.rowFirstM[r]=s.m; });
-  S.winRow=0;
-  if(S.view==='due'){
+  S.winRow=0; S.winN=2; box.style.marginTop='';
+  if(S.view==='due'&&full){
+    /* a pieno schermo: tanti righi interi quanti ne entrano in altezza */
+    const h=S.steps.length?S.steps[0].h:100, H=wrap.clientHeight;
+    const pitch=ys.length>1?Math.max(...ys.slice(1).map((y,i)=>y-ys[i])):h+40;
+    S.winN=Math.max(1,Math.min(ys.length||1,1+Math.floor((H-h-2*PADV)/pitch)));
+    /* margine in alto fisso, altezza adattata ai righi mostrati: niente righi tagliati in fondo e niente sobbalzi */
+    S.winTop=Math.max(0,Math.round((H-(S.winN-1)*pitch-h-2*PADV)/2)); box.style.marginTop=S.winTop+'px'; fitWindow();
+    wrap.style.height=''; wrap.style.flex='';
+  } else if(S.view==='due'){
     const pad=PADV, h=S.steps.length?S.steps[0].h:100;
     const pitch=ys.length>1?ys[1]-ys[0]:0;
     S.dueH=Math.round((pitch||h+40)+h+2*pad);
@@ -767,6 +797,13 @@ function layoutView(){
   } else { box.style.height=''; wrap.style.height=''; wrap.style.flex=''; }
   $('perLine').disabled=(S.view==='riga'); $('perLineLbl').style.opacity=S.view==='riga'?'.4':'1';
   drawLoop();
+}
+/* a pieno schermo: primo rigo mostrato e altezza della finestra */
+function fitWindow(){
+  const f=Math.max(0,Math.min(S.winRow,S.rows.length-S.winN)), l=Math.min(S.rows.length-1,f+S.winN-1);
+  const h=S.steps.length?S.steps[0].h:100;
+  $('score').style.height=Math.min($('scoreWrap').clientHeight-S.winTop,Math.round((S.rows[l]||0)-(S.rows[f]||0)+h+2*PADV-10))+'px';
+  return f;
 }
 function loopPos(){
   if(!S.loop||!S.steps.length) return null;
@@ -844,9 +881,11 @@ function followCursor(){
        Si passa al rigo successivo quando il cursore arriva alla seconda battuta del rigo in basso. */
     const r=S.rowOf[i]; if(r===undefined||r<0) return;
     const bar=st.m-S.rowFirstM[r];
-    if(r<S.winRow||r>S.winRow+1) S.winRow=(bar===0&&r>0)?r-1:r;
-    else if(r===S.winRow+1&&bar>=1) S.winRow=r;
-    box.scrollTo({top:Math.max(0,S.rows[S.winRow]-PADV),behavior:smooth});
+    const last=S.winRow+S.winN-1;
+    if(r<S.winRow||r>last) S.winRow=(bar===0&&r>0&&S.winN>1)?r-1:r;
+    else if(S.winN>1&&r===last&&bar>=1) S.winRow=r;
+    const top=document.body.classList.contains('full')?fitWindow():S.winRow;
+    box.scrollTo({top:Math.max(0,S.rows[top]-PADV),behavior:smooth});
   } else {
     box.scrollTo({top:Math.max(0,st.y-box.clientHeight*0.3),behavior:smooth});
   }
@@ -1269,7 +1308,9 @@ function pauseAudio(snap=true){
 }
 function setPlayIcon(on){
   $('icoPlay').style.display=on?'none':''; $('icoPause').style.display=on?'':'none';
-  $('btnPlay').setAttribute('aria-label',on?'Pausa':'Riproduci');
+  $('fsIcoPlay').style.display=on?'none':''; $('fsIcoPause').style.display=on?'':'none';
+  ['btnPlay','fsPlay'].forEach(id=>$(id).setAttribute('aria-label',on?'Pausa':'Riproduci'));
+  document.body.classList.toggle('playing',on);
 }
 function tick(){
   if(!S.playing) return;
@@ -1380,10 +1421,29 @@ function bind(){
     else if(e.key==='ArrowRight'&&tag!=='INPUT'){ jumpBars(1); }
     else if(e.key==='ArrowLeft'&&tag!=='INPUT'){ jumpBars(-1); }
     else if(e.key==='m'||e.key==='M'){ $('metro').click(); }
+    else if((e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){ setFull(!isFull()); }
+    else if(e.key==='Escape'&&isFull()){ setFull(false); }
     else if(e.key==='Escape'&&(S.loop||S.loopMode)){ toggleLoop(); }
   });
-  let rt=null, lastW=0;
-  const relayout=()=>{ clearTimeout(rt); rt=setTimeout(()=>{ const w=$('scoreWrap').clientWidth; if(w===lastW) return; lastW=w; if(S.view==='riga') return; rebuild(); },250); };
+  /* pieno schermo: usa quello del browser se c'è (su iPhone non c'è: lo spartito riempie comunque la finestra) */
+  const isFull=()=>document.body.classList.contains('full');
+  const setFull=on=>{
+    if(on===isFull()) return;
+    document.body.classList.toggle('full',on);
+    if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+    const el=document.documentElement;
+    if(on){ if(el.requestFullscreen) el.requestFullscreen().catch(()=>{}); }
+    else if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+    relayout();
+  };
+  document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement) setFull(false); });
+  $('fullBtn').addEventListener('click',()=>setFull(true));
+  $('fsExit').addEventListener('click',()=>setFull(false));
+  $('fsPlay').addEventListener('click',e=>{ e.currentTarget.blur(); $('btnPlay').click(); });
+  let rt=null, lastW=0, lastFull=false;
+  const relayout=()=>{ clearTimeout(rt); rt=setTimeout(()=>{ const w=$('scoreWrap').clientWidth, full=isFull(), only=full||lastFull; lastFull=full;
+    if(w!==lastW&&S.view!=='riga'){ lastW=w; rebuild(); return; }
+    lastW=w; if(only&&osmd&&S.steps.length){ layoutView(); followCursor(); } },250); };
   if(window.ResizeObserver){ lastW=$('scoreWrap').clientWidth; new ResizeObserver(relayout).observe($('scoreWrap')); }
   else window.addEventListener('resize',relayout);
   bindLayout();
@@ -1420,7 +1480,7 @@ function bindLayout(){
   const zs=parseInt(ls('lettore.zoom'),10); if(zs>=60&&zs<=200){ $('zoom').value=zs; S.zoom=zs/100; }
   document.addEventListener('keydown',e=>{
     const tag=(document.activeElement||{}).tagName;
-    if((e.key==='c'||e.key==='C')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&tag!=='INPUT'&&tag!=='SELECT'&&tag!=='TEXTAREA'&&!ED.on){ $('sideBtn').click(); }
+    if((e.key==='c'||e.key==='C')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&tag!=='INPUT'&&tag!=='SELECT'&&tag!=='TEXTAREA'&&!ED.on&&!document.body.classList.contains('full')){ $('sideBtn').click(); }
   });
 }
 
@@ -1781,7 +1841,7 @@ async function edEnter(){
   if(ED.on){ return edExit(); }
   if(!S.srcDoc||S.rebuilding) return;
   const lib=!S.fromFile&&LIB.book&&LIB.book.pieces;
-  ED.key=lib?'lettore.rev.'+LIB.book.id+'.'+LIB.idx:null;
+  ED.key=lib?revKey(LIB.idx):null;
   ED.semiSaved=S.semi; ED.instrSaved={dst:S.dstId,oct:S.octave};
   if(S.dstId!==S.srcId||S.octave!==0||S.semi!==0){ S.dstId=S.srcId; S.octave=0; S.semi=0; fillSelects(); say('Per modificare mostro il brano come è scritto sullo spartito, senza trasposizione. All\'uscita la ripristino.',6000); }
   let saved=null; try{ saved=ED.key?localStorage.getItem(ED.key):null; }catch(e){}
@@ -1817,7 +1877,7 @@ function edExport(){
   const xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(c).replace(/^<\?xml[^>]*\?>\s*/,'');
   const title=($('pieceTitle').textContent||'brano').replace(/ — versione di lavoro/,'').trim();
   const slug=title.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'brano';
-  const bk=(LIB.book&&!S.fromFile)?LIB.book.id+'-'+String(LIB.idx+1).padStart(2,'0')+'-':'';
+  const bk=(LIB.book&&!S.fromFile)?LIB.book.id+'-'+String(LIB.book.pieces[LIB.idx].pos+1).padStart(2,'0')+'-':'';
   const name=bk+slug+'-revisione-'+d+'.musicxml';
   const blob=new Blob([xml],{type:'application/vnd.recordare.musicxml+xml'}); const a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
@@ -1897,7 +1957,9 @@ function edPruneSame(key,origText,merged){
     const a=edSig(w); if(!a) return;
     if(a===edSig(origText)||(merged||[]).includes(edHash(a))) localStorage.removeItem(key); }catch(e){}
 }
-function edHasWork(i){ try{ return !!localStorage.getItem('lettore.rev.'+LIB.book.id+'.'+i); }catch(e){ return false; } }
+/* le versioni di lavoro sono legate alla posizione nel file, non a quella mostrata in elenco */
+function revKey(i){ return 'lettore.rev.'+LIB.book.id+'.'+LIB.book.pieces[i].pos; }
+function edHasWork(i){ try{ return !!localStorage.getItem(revKey(i)); }catch(e){ return false; } }
 
 /* ---------- Archivio (libri e brani) ---------- */
 const LIB={books:[],book:null,idx:0,base:'library/'};
@@ -1916,26 +1978,27 @@ async function openPiece(i){
     const text=await r.text();
     if(ED.on) edLeave();
     S.origText=text; S.fromFile=false;
-    edPruneSame('lettore.rev.'+LIB.book.id+'.'+i,text,p.merged); fillPieces();
+    edPruneSame(revKey(i),text,p.merged); fillPieces();
     S.octave=0; S.semi=0; S.bpmTouched=false;
     setSwing(!!p.swing);
     parseSource(text); fillSelects(); S.pos=0; S.stepIdx=0; await rebuild();
-    try{ localStorage.setItem('lettore.last',LIB.book.id+'/'+i); }catch(e){}
+    try{ localStorage.setItem('lettore.last',LIB.book.id+'/'+p.pos); }catch(e){}
   }catch(err){ say(err.message||String(err),8000); }
 }
-async function openBook(id,idx){
+async function openBook(id,idx,pos){
   const b=LIB.books.find(x=>x.id===id)||LIB.books[0];
-  if(!b.pieces){ const d=await getJson(LIB.base+b.path+'book.json'); b.pieces=d.pieces; b.dir=LIB.base+b.path; }
+  if(!b.pieces){ const d=await getJson(LIB.base+b.path+'book.json'); b.pieces=d.pieces.map((p,i)=>({...p,pos:i})); if(d.sort==='title') b.pieces.sort((x,y)=>x.title.localeCompare(y.title,'it')); b.dir=LIB.base+b.path; }
   LIB.book=b; $('bookSel').value=b.id;
+  if(pos!==undefined) idx=Math.max(0,b.pieces.findIndex(p=>p.pos===pos));
   await openPiece(Math.min(Math.max(idx||0,0),b.pieces.length-1));
 }
 async function libInit(){
   const idx=await getJson(LIB.base+'index.json'); LIB.books=idx.books;
   const bs=$('bookSel'); bs.innerHTML='';
   LIB.books.forEach(b=>{ const o=document.createElement('option'); o.value=b.id; o.textContent=b.title; bs.appendChild(o); });
-  let id=LIB.books[0].id, n=0;
+  let id=LIB.books[0].id, n;
   try{ const last=(localStorage.getItem('lettore.last')||'').split('/'); if(last[0]&&LIB.books.some(b=>b.id===last[0])){ id=last[0]; n=parseInt(last[1],10)||0; } }catch(e){}
-  await openBook(id,n);
+  await openBook(id,0,n);
 }
 async function loadDefault(){
   S.octave=0; S.semi=0; S.bpmTouched=false; S.origText=DEFAULT_XML; S.fromFile=true;
