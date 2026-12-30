@@ -631,6 +631,7 @@ async function rebuild(){
       drawingParameters:'default', autoBeam:true, renderSingleHorizontalStaffline:S.view==='riga', newSystemFromXML:S.view!=='riga',
       cursorsOptions:[{type:0,color:'#e4571a',alpha:.2,follow:false}]
     });
+    osmd.EngravingRules.TupletNumberLimitConsecutiveRepetitions=false; /* il «3» su ogni terzina */
     await osmd.load(xml);
     S.effZoom=S.zoom;
     osmd.zoom=S.effZoom;
@@ -1135,6 +1136,7 @@ async function renderPrint(zoom){
     drawingParameters:'default',autoBeam:true,pageFormat:'A4_P',pageBackgroundColor:'#FFFFFF',newSystemFromXML:multi});
   let pd=S.printDoc; if(multi){ pd=pd.cloneNode(true); applyLineBreaks(pd,4); }
   const xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(pd).replace(/^<\?xml[^>]*\?>\s*/,'');
+  o.EngravingRules.TupletNumberLimitConsecutiveRepetitions=false;
   await o.load(xml);
   o.EngravingRules.PageTopMargin=4; o.EngravingRules.PageBottomMargin=3;
   o.zoom=zoom; o.render();
